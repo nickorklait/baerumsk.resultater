@@ -65,7 +65,7 @@ export async function tunnelHost(dir: string, log = console.log): Promise<ImageH
   // accepted"). So no address is handed out until the tunnel answers from outside, looked up through public
   // DNS (the runner's own DNS may have cached "no such name"). A tunnel that never answers is replaced.
   for (let attempt = 1; ; attempt++) {
-    const tunnel = await startTunnel(exe, port).catch(async (e) => {
+    const tunnel = await startTunnelRetrying(exe, port, log).catch(async (e) => {
       await closeServer();
       throw e;
     });
@@ -91,6 +91,25 @@ export async function tunnelHost(dir: string, log = console.log): Promise<ImageH
 
 const TUNNEL_ATTEMPTS = 3;
 const READY_WITHIN_MS = 90_000;
+/** Waits before starting cloudflared again when it exits at once. */
+const START_WAITS_MS = [15_000, 45_000];
+
+/**
+ * cloudflared sometimes exits right after starting, before it has a tunnel: quick tunnels are rate-limited, and
+ * the request for one can fail (Strøm i morgen 29 Nov and Konkurs-Norge 30 Nov 2026: "cloudflared exited (1)").
+ * Then it is started again after a wait, instead of the run failing.
+ */
+export async function startTunnelRetrying(exe: string, port: number, log: (s: string) => void = console.log, waits = START_WAITS_MS): Promise<{ base: string; proc: ReturnType<typeof spawn> }> {
+  for (let i = 0; ; i++) {
+    try {
+      return await startTunnel(exe, port);
+    } catch (e) {
+      if (i >= waits.length) throw e;
+      log(`Note: ${(e as Error).message}; starting it again in ${waits[i] / 1000} s (try ${i + 2} of ${waits.length + 1}).`);
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+  }
+}
 
 /** Starts cloudflared and waits until it has registered a connection; the URL is printed before that. */
 function startTunnel(exe: string, port: number): Promise<{ base: string; proc: ReturnType<typeof spawn> }> {
@@ -109,12 +128,18 @@ function startTunnel(exe: string, port: number): Promise<{ base: string; proc: R
     };
     proc.stderr?.on('data', onData);
     proc.stdout?.on('data', onData);
-    proc.on('exit', (code) => reject(new Error(`cloudflared exited (${code})`)));
+    // With cloudflared's last line, so the log says why (rate limit, Cloudflare error, …).
+    proc.on('exit', (code) => reject(new Error(`cloudflared exited (${code})${lastLine(output)}`)));
   }).catch((e) => {
     proc.kill();
     throw e;
   });
 }
+
+const lastLine = (s: string) => {
+  const l = s.trim().split(/\r?\n/).pop()?.trim();
+  return l ? `: ${l.slice(0, 300)}` : '';
+};
 
 /** The IPv4 addresses public DNS (Cloudflare's resolver, asked by IP) gives for a name; [] while it has none. */
 export async function publicAddresses(name: string, fetchFn: typeof fetch = fetch): Promise<string[]> {
