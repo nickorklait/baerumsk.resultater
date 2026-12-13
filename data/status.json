@@ -1,16 +1,16 @@
 {
   "fetch": {
-    "at": "2026-12-13T16:41:15.397Z",
+    "at": "2026-12-13T18:41:18.903Z",
     "reports": [
       {
         "source": "club-89",
-        "status": "fetched",
-        "detail": "unchanged since the last snapshot"
+        "status": "cached",
+        "detail": "last fetch 2.0 h ago"
       }
     ]
   },
   "generate": {
-    "at": "2026-12-13T16:41:21.319Z",
+    "at": "2026-12-13T18:41:25.490Z",
     "weeks": [
       {
         "key": "2026-10-25",
@@ -25,7 +25,7 @@
     ]
   },
   "publish": {
-    "at": "2026-12-13T16:41:21.796Z",
+    "at": "2026-12-13T18:41:25.873Z",
     "paused": false,
     "published": [],
     "failed": [],
